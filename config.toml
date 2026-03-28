@@ -1,0 +1,123 @@
+# ============================================================
+# Literature Scanner — Configuration File
+# ============================================================
+# Edit this file to customize your interests and feed list.
+# The script reads this at runtime; no code changes needed.
+
+# ------------------------------------------------------------
+# Research interest profile
+# Materials and techniques are used to guide Claude's scoring.
+# These are semantic descriptions, not exact keyword searches.
+# ------------------------------------------------------------
+
+[interests]
+
+materials = [
+    "altermagnets and altermagnetism",
+    "antiferromagnets and antiferromagnetic materials",
+    "MnTe, RuO2, MnF2, CrSb and related altermagnetic candidates",
+    "5d transition metal oxides (iridates, osmates, ruthenates)",
+    "strongly correlated electron systems",
+    "magnetic thin films and heterostructures",
+    "multiferroics and magnetoelectric materials",
+    "topological magnetic materials",
+]
+
+techniques = [
+    "X-ray magnetic circular dichroism (XMCD)",
+    "X-ray magnetic linear dichroism (XMLD)",
+    "resonant elastic X-ray scattering (REXS)",
+    "X-ray absorption spectroscopy (XAS, NEXAFS, EXAFS)",
+    "resonant inelastic X-ray scattering (RIXS)",
+    "polarization-dependent X-ray techniques",
+    "synchrotron X-ray diffraction",
+    "X-ray photoemission spectroscopy (XPS, ARPES)",
+    "neutron scattering and diffraction",
+    "scanning transmission X-ray microscopy (STXM)",
+]
+
+other = [
+    "synchrotron beamline instrumentation and detectors",
+    "phase plates and X-ray polarimetry",
+    "high-pressure X-ray techniques",
+    "spin-orbit coupling and magnetic anisotropy",
+    "exchange interactions and spin ordering",
+    "time-resolved X-ray techniques",
+    "EPICS and synchrotron control systems",
+]
+
+# ------------------------------------------------------------
+# API settings
+# Base URL and API key are read from environment variables:
+#   ANTHROPIC_BASE_URL  (your work server URL)
+#   ANTHROPIC_API_KEY   (your key or token)
+# Only the model name is set here.
+# ------------------------------------------------------------
+
+[api]
+model = "claude-sonnet-4-5-20251001"
+
+# ------------------------------------------------------------
+# Scoring / time window
+#   min_score     — minimum score (1–10) to include a paper
+#   lookback_days — only consider papers published within
+#                   this many days; set to match how often
+#                   you run the script (e.g. 7 if weekly,
+#                   3 if every few days)
+# ------------------------------------------------------------
+
+[scoring]
+min_score     = 7
+lookback_days = 7
+
+# ------------------------------------------------------------
+# Output
+# Where HTML digest files are written.
+# Use forward slashes or double backslashes on Windows.
+# ------------------------------------------------------------
+
+[output]
+directory = "C:/Users/YourName/Documents/LiteratureDigests"
+
+# ------------------------------------------------------------
+# RSS Feeds
+# Format: Label = "URL"
+# Label appears as the section header in the digest.
+# arXiv: use https://arxiv.org/rss/<category>
+# Journals: check the journal website for their RSS URL.
+# ------------------------------------------------------------
+
+[feeds]
+
+# --- arXiv ---
+"arXiv: cond-mat.str-el"    = "https://arxiv.org/rss/cond-mat.str-el"
+"arXiv: cond-mat.mtrl-sci"  = "https://arxiv.org/rss/cond-mat.mtrl-sci"
+"arXiv: cond-mat.mes-hall"  = "https://arxiv.org/rss/cond-mat.mes-hall"
+"arXiv: physics.ins-det"    = "https://arxiv.org/rss/physics.ins-det"
+
+# --- Physical Review journals (APS) ---
+"Physical Review Letters"   = "https://feeds.aps.org/rss/recent/prl.xml"
+"Physical Review B"         = "https://feeds.aps.org/rss/recent/prb.xml"
+"Physical Review X"         = "https://feeds.aps.org/rss/recent/prx.xml"
+"PRX Quantum"               = "https://feeds.aps.org/rss/recent/prxquantum.xml"
+"Physical Review Materials" = "https://feeds.aps.org/rss/recent/prmaterials.xml"
+"Physical Review Research"  = "https://feeds.aps.org/rss/recent/prresearch.xml"
+
+# --- Nature group ---
+"Nature"                    = "https://www.nature.com/nature.rss"
+"Nature Materials"          = "https://www.nature.com/nmat.rss"
+"Nature Physics"            = "https://www.nature.com/nphys.rss"
+"Nature Communications"     = "https://www.nature.com/ncomms.rss"
+"npj Quantum Materials"     = "https://www.nature.com/npjquantmats.rss"
+
+# --- Science / AAAS ---
+"Science"                   = "https://www.science.org/rss/news_current.xml"
+"Science Advances"          = "https://www.science.org/rss/advances_current.xml"
+
+# --- Synchrotron / instrumentation ---
+"J. Synchrotron Radiation"  = "https://journals.iucr.org/s/rss.xml"
+"J. Applied Crystallography" = "https://journals.iucr.org/j/rss.xml"
+
+# --- Add or remove feeds freely below ---
+# "Journal of Magnetism and Magnetic Materials" = "https://rss.sciencedirect.com/publication/science/03048853"
+# "Physical Review Applied" = "https://feeds.aps.org/rss/recent/prapplied.xml"

@@ -1,6 +1,7 @@
 """
-Literature Scanner - Fetches RSS feeds, scores papers with Claude, outputs HTML digest.
-Papers older than `lookback_days` (set in config.toml) are silently skipped.
+Literature Scanner - Fetches RSS feeds, scores papers with Claude, outputs
+HTML digest. Papers older than `lookback_days` (set in config.toml) are
+silently skipped. Scoring runs concurrently (up to MAX_CONCURRENT API calls).
 """
 
 import os
@@ -8,6 +9,7 @@ import json
 import hashlib
 import tomllib
 import re
+import asyncio
 from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -15,6 +17,9 @@ from dataclasses import dataclass
 
 import feedparser
 import anthropic
+
+
+MAX_CONCURRENT = 20   # simultaneous Claude API calls
 
 
 # ---------------------------------------------------------------------------
@@ -49,7 +54,7 @@ def load_config(config_path):
 # ---------------------------------------------------------------------------
 
 def parse_published(entry):
-    """Try several feedparser date fields; return timezone-aware datetime or None."""
+    """Try several feedparser date fields; return timezone-aware datetime."""
     for field in ("published_parsed", "updated_parsed"):
         t = entry.get(field)
         if t:
@@ -109,7 +114,9 @@ def fetch_feed(label, url, cutoff):
         if published_dt:
             published_str = published_dt.strftime("%Y-%m-%d")
         else:
-            published_str = entry.get("published", entry.get("updated", "unknown date"))
+            published_str = entry.get(
+                "published", entry.get("updated", "unknown date")
+            )
 
         papers.append(Paper(
             title=title,
@@ -125,12 +132,19 @@ def fetch_feed(label, url, cutoff):
     return papers, len(feed.entries)
 
 
+async def fetch_feed_async(label, url, cutoff, executor):
+    """Run the blocking fetch_feed in a thread pool."""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(executor, fetch_feed, label, url, cutoff)
+
+
 # ---------------------------------------------------------------------------
 # Scoring with Claude
 # ---------------------------------------------------------------------------
 
 SCORE_PROMPT = """\
-You are a scientific literature relevance evaluator for a researcher at a synchrotron beamline.
+You are a scientific literature relevance evaluator for a researcher
+at a synchrotron beamline.
 
 ## Researcher interest profile
 
@@ -145,7 +159,8 @@ You are a scientific literature relevance evaluator for a researcher at a synchr
 
 ## Task
 Evaluate the relevance of the paper below to this researcher's interests.
-Respond with ONLY a JSON object in this exact format (no markdown, no explanation):
+Respond with ONLY a JSON object in this exact format
+(no markdown, no explanation):
 {{"score": <integer 1-10>, "reason": "<one sentence explanation>"}}
 
 Score 1 = completely irrelevant, 10 = directly on-topic.
@@ -162,9 +177,9 @@ def build_interest_block(items):
     return "\n".join(f"- {item}" for item in items)
 
 
-def score_paper(client, paper, config, model):
+def build_prompt(paper, config):
     interests = config.get("interests", {})
-    prompt = SCORE_PROMPT.format(
+    return SCORE_PROMPT.format(
         materials=build_interest_block(interests.get("materials", [])),
         techniques=build_interest_block(interests.get("techniques", [])),
         other=build_interest_block(interests.get("other", [])),
@@ -172,19 +187,46 @@ def score_paper(client, paper, config, model):
         authors=paper.authors,
         abstract=paper.abstract or "(no abstract available)",
     )
-    try:
-        response = client.messages.create(
-            model=model,
-            max_tokens=200,
-            messages=[{"role": "user", "content": prompt}],
+
+
+async def score_paper_async(
+    client, paper, config, model, semaphore, counter, total
+):
+    """Score a single paper; bounded by semaphore. Updates paper in place."""
+    async with semaphore:
+        prompt = build_prompt(paper, config)
+        try:
+            response = await client.messages.create(
+                model=model,
+                max_tokens=200,
+                messages=[{"role": "user", "content": prompt}],
+            )
+            raw = response.content[0].text.strip()
+            raw = re.sub(r"^```[a-z]*\n?", "", raw)
+            raw = re.sub(r"\n?```$", "", raw)
+            data = json.loads(raw)
+            paper.score  = int(data["score"])
+            paper.reason = str(data.get("reason", ""))
+        except Exception as e:
+            paper.score  = 0
+            paper.reason = f"Scoring error: {e}"
+
+    n = counter["done"] = counter.get("done", 0) + 1
+    print(f"  [{n}/{total}] {paper.score}/10  {paper.title[:70]}")
+
+
+async def score_all(async_client, papers, config, model):
+    """Score all papers concurrently, bounded to MAX_CONCURRENT requests."""
+    semaphore = asyncio.Semaphore(MAX_CONCURRENT)
+    counter = {}
+    total = len(papers)
+    tasks = [
+        score_paper_async(
+            async_client, p, config, model, semaphore, counter, total
         )
-        raw = response.content[0].text.strip()
-        raw = re.sub(r"^```[a-z]*\n?", "", raw)
-        raw = re.sub(r"\n?```$", "", raw)
-        data = json.loads(raw)
-        return int(data["score"]), str(data.get("reason", ""))
-    except Exception as e:
-        return 0, f"Scoring error: {e}"
+        for p in papers
+    ]
+    await asyncio.gather(*tasks)
 
 
 # ---------------------------------------------------------------------------
@@ -199,22 +241,36 @@ HTML_TEMPLATE = """\
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Literature Digest — {date}</title>
 <style>
-  body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-         max-width: 900px; margin: 40px auto; padding: 0 20px;
-         background: #f6f8fa; color: #24292f; }}
-  h1   {{ font-size: 1.4em; border-bottom: 2px solid #d0d7de; padding-bottom: 8px; }}
-  h2   {{ font-size: 1.1em; margin-top: 2em; color: #57606a;
-         border-bottom: 1px solid #d0d7de; padding-bottom: 4px; }}
-  .paper {{ background: white; border: 1px solid #d0d7de; border-radius: 6px;
-            padding: 14px 18px; margin: 10px 0; }}
-  .paper-title a {{ font-weight: 600; color: #0969da; text-decoration: none; font-size: 1em; }}
+  body {{
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    max-width: 900px; margin: 40px auto; padding: 0 20px;
+    background: #f6f8fa; color: #24292f;
+  }}
+  h1 {{
+    font-size: 1.4em; border-bottom: 2px solid #d0d7de; padding-bottom: 8px;
+  }}
+  h2 {{
+    font-size: 1.1em; margin-top: 2em; color: #57606a;
+    border-bottom: 1px solid #d0d7de; padding-bottom: 4px;
+  }}
+  .paper {{
+    background: white; border: 1px solid #d0d7de; border-radius: 6px;
+    padding: 14px 18px; margin: 10px 0;
+  }}
+  .paper-title a {{
+    font-weight: 600; color: #0969da; text-decoration: none; font-size: 1em;
+  }}
   .paper-title a:hover {{ text-decoration: underline; }}
-  .meta  {{ font-size: 0.82em; color: #57606a; margin: 4px 0 8px 0; }}
+  .meta {{ font-size: 0.82em; color: #57606a; margin: 4px 0 8px 0; }}
   .abstract {{ font-size: 0.88em; line-height: 1.5; color: #24292f; }}
-  .score-badge {{ display: inline-block; padding: 2px 8px; border-radius: 12px;
-                  font-size: 0.78em; font-weight: 600; color: white; margin-left: 8px; }}
-  .reason {{ font-size: 0.82em; color: #57606a; margin-top: 6px; font-style: italic; }}
-  .stats  {{ font-size: 0.85em; color: #57606a; margin-bottom: 1.5em; }}
+  .score-badge {{
+    display: inline-block; padding: 2px 8px; border-radius: 12px;
+    font-size: 0.78em; font-weight: 600; color: white; margin-left: 8px;
+  }}
+  .reason {{
+    font-size: 0.82em; color: #57606a; margin-top: 6px; font-style: italic;
+  }}
+  .stats {{ font-size: 0.85em; color: #57606a; margin-bottom: 1.5em; }}
 </style>
 </head>
 <body>
@@ -229,7 +285,8 @@ PAPER_TEMPLATE = """\
 <div class="paper">
   <div class="paper-title">
     <a href="{url}" target="_blank">{title}</a>
-    <span class="score-badge" style="background:{score_color};">{score}/10</span>
+    <span class="score-badge"
+          style="background:{score_color};">{score}/10</span>
   </div>
   <div class="meta">{authors} &bull; {published}</div>
   <div class="abstract">{abstract}</div>
@@ -239,9 +296,12 @@ PAPER_TEMPLATE = """\
 
 
 def score_color(score):
-    if score >= 9:  return "#1a7f37"
-    if score >= 7:  return "#2da44e"
-    if score >= 5:  return "#9a6700"
+    if score >= 9:
+        return "#1a7f37"
+    if score >= 7:
+        return "#2da44e"
+    if score >= 5:
+        return "#9a6700"
     return "#6e7781"
 
 
@@ -250,7 +310,10 @@ def render_html(papers_by_source, date_str, stats):
     for source, papers in sorted(papers_by_source.items()):
         body_parts.append(f"<h2>{source} ({len(papers)})</h2>")
         for p in papers:
-            abstract_short = p.abstract[:500] + "…" if len(p.abstract) > 500 else p.abstract
+            if len(p.abstract) > 500:
+                abstract_short = p.abstract[:500] + "…"
+            else:
+                abstract_short = p.abstract
             body_parts.append(PAPER_TEMPLATE.format(
                 url=p.url,
                 title=p.title or "(no title)",
@@ -273,18 +336,18 @@ def render_html(papers_by_source, date_str, stats):
 # Main
 # ---------------------------------------------------------------------------
 
-def main():
+async def async_main():
     base_dir = Path(__file__).parent
     config_path = base_dir / "config.toml"
 
     config = load_config(config_path)
 
-    scoring_cfg   = config.get("scoring", {})
-    min_score     = scoring_cfg.get("min_score", 7)
+    scoring_cfg = config.get("scoring", {})
+    min_score = scoring_cfg.get("min_score", 7)
     lookback_days = scoring_cfg.get("lookback_days", 7)
 
     api_cfg = config.get("api", {})
-    model   = api_cfg.get("model", "claude-sonnet-4-5-20251001")
+    model = api_cfg.get("model", "claude-sonnet-4-5-20251001")
 
     output_cfg = config.get("output", {})
     output_dir = Path(output_cfg.get("directory", str(base_dir / "digests")))
@@ -292,28 +355,34 @@ def main():
 
     # Cutoff datetime — papers older than this are ignored
     cutoff = datetime.now(timezone.utc) - timedelta(days=lookback_days)
-    print(f"Lookback window: {lookback_days} days (cutoff: {cutoff.strftime('%Y-%m-%d')})")
-
-    # --- Anthropic client ---
-    client = anthropic.Anthropic(
-        api_key=os.environ.get("ANTHROPIC_API_KEY", ""),
-        base_url=os.environ.get("ANTHROPIC_BASE_URL", None),
+    print(
+        f"Lookback window: {lookback_days} days"
+        f" (cutoff: {cutoff.strftime('%Y-%m-%d')})"
     )
 
-    # --- Fetch all feeds ---
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    base_url = os.environ.get("ANTHROPIC_BASE_URL", None)
+
+    # --- Fetch all feeds concurrently ---
     feeds = config.get("feeds", {})
+    print(f"Fetching {len(feeds)} feeds concurrently...")
+
+    fetch_tasks = [
+        fetch_feed_async(label, url, cutoff, executor=None)
+        for label, url in feeds.items()
+    ]
+    results = await asyncio.gather(*fetch_tasks, return_exceptions=True)
+
     all_papers = []
     total_feed_entries = 0
-
-    print(f"Fetching {len(feeds)} feeds...")
-    for label, url in feeds.items():
-        try:
-            papers, n_total = fetch_feed(label, url, cutoff)
+    for (label, url), result in zip(feeds.items(), results):
+        if isinstance(result, Exception):
+            print(f"  {label}: ERROR - {result}")
+        else:
+            papers, n_total = result
             print(f"  {label}: {len(papers)}/{n_total} entries within window")
             all_papers.extend(papers)
             total_feed_entries += n_total
-        except Exception as e:
-            print(f"  {label}: ERROR - {e}")
 
     # --- Deduplicate by paper_id within this run ---
     seen_ids = set()
@@ -323,24 +392,21 @@ def main():
             seen_ids.add(p.paper_id)
             unique_papers.append(p)
 
-    print(f"\n{len(unique_papers)} unique papers in window. Scoring...")
+    print(
+        f"\n{len(unique_papers)} unique papers in window."
+        f" Scoring with up to {MAX_CONCURRENT} concurrent requests..."
+    )
 
-    # --- Score papers ---
-    included = []
-    skipped = 0
+    # --- Score papers concurrently ---
+    async with anthropic.AsyncAnthropic(
+        api_key=api_key, base_url=base_url
+    ) as async_client:
+        await score_all(async_client, unique_papers, config, model)
 
-    for i, paper in enumerate(unique_papers):
-        score, reason = score_paper(client, paper, config, model)
-        paper.score  = score
-        paper.reason = reason
-        print(f"  [{i+1}/{len(unique_papers)}] {score}/10  {paper.title[:70]}")
+    # --- Filter, group, sort ---
+    included = [p for p in unique_papers if p.score >= min_score]
+    skipped = len(unique_papers) - len(included)
 
-        if score >= min_score:
-            included.append(paper)
-        else:
-            skipped += 1
-
-    # --- Group by source, sort by score ---
     papers_by_source = {}
     for p in included:
         papers_by_source.setdefault(p.source, []).append(p)
@@ -351,7 +417,8 @@ def main():
     date_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     stats = (
         f"Last <b>{lookback_days} days</b> &mdash; "
-        f"fetched <b>{len(unique_papers)}</b> unique papers across <b>{len(feeds)}</b> feeds &mdash; "
+        f"fetched <b>{len(unique_papers)}</b> unique papers"
+        f" across <b>{len(feeds)}</b> feeds &mdash; "
         f"<b>{len(included)}</b> above threshold, <b>{skipped}</b> below."
     )
     html = render_html(papers_by_source, date_str, stats)
@@ -362,6 +429,10 @@ def main():
 
     print(f"\nDone. {len(included)} papers included.")
     print(f"Output: {out_file}")
+
+
+def main():
+    asyncio.run(async_main())
 
 
 if __name__ == "__main__":

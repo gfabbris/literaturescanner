@@ -16,16 +16,18 @@
 materials_specific = [
     "Cu2IrO3",
     "Na2IrO3",
+    "La3Ni2O7",
+    "Nd3Ni2O7",
+    "Nd4Ni3O10",
     "MnTe",
     "RuO2",
-    "MnF2",
-    "CrSb",
 ]
 
 # Broader material classes — high scoring priority, but below specific compounds
 materials_topics = [
     "altermagnets and altermagnetism",
     "honeycomb iridates and Kitaev materials",
+    "Nickelate superconductors",
     "5d transition metal oxides (iridates, osmates, ruthenates)",
     "strongly correlated electron systems",
     "topological magnetic materials",
@@ -106,7 +108,7 @@ lookback_days = 7
 "J. Applied Crystallography" = 6.0
 
 [output]
-directory = ".test/"
+directory = "/Users/gfabbris/Desktop/LiteratureDigest/"
 
 # ------------------------------------------------------------
 # RSS Feeds
@@ -140,12 +142,12 @@ directory = ".test/"
 "npj Quantum Materials"     = "https://www.nature.com/npjquantmats.rss"
 
 # --- Science / AAAS ---
-"Science"                   = "https://www.science.org/rss/news_current.xml"
-"Science Advances"          = "https://www.science.org/rss/advances_current.xml"
+"Science"                   = "https://www.science.org/action/showFeed?type=etoc&feed=rss&jc=science"
+"Science Advances"          = "https://www.science.org/action/showFeed?type=etoc&feed=rss&jc=sciadv"
 
 # --- Synchrotron / instrumentation ---
-"J. Synchrotron Radiation"  = "https://journals.iucr.org/s/rss.xml"
-"J. Applied Crystallography" = "https://journals.iucr.org/j/rss.xml"
+"J. Synchrotron Radiation"  = "https://journals.iucr.org/s/rss10.xml"
+"Review of Scienfic Instruments" = "https://pubs.aip.org/rss/site_1000041/1000023.xml"
 
 # --- Add or remove feeds freely below ---
 # "Journal of Magnetism and Magnetic Materials" = "https://rss.sciencedirect.com/publication/science/03048853"

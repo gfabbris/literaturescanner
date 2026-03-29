@@ -148,23 +148,45 @@ at a synchrotron beamline.
 
 ## Researcher interest profile
 
-### Materials of interest
-{materials}
+### Specific materials (HIGHEST priority)
+Papers directly studying any of these compounds should score 9–10 if relevant:
+{materials_specific}
 
-### Techniques / methods of interest
+### Material topics (HIGH priority)
+Papers on these broader themes should score 7–9 if clearly relevant:
+{materials_topics}
+
+### Techniques / methods of interest (instrumentation and development focus)
+Prioritize papers that develop, improve, or characterize these techniques —
+new instrumentation, methodological advances, or novel experimental capabilities.
+Routine application of a technique to an unrelated material should NOT score high
+on the basis of technique alone.
 {techniques}
 
 ### Other topics of interest
 {other}
 
+## Journal context
+Source: {journal}
+Impact factor: {impact_factor}
+
+High-impact journals (IF > 15) reflect greater expected significance; when a
+paper's relevance to the researcher is borderline, a prestigious venue may
+justify scoring 1 point higher. arXiv preprints are unreviewed but are often
+the earliest and most cutting-edge reports — treat them on content merit alone.
+
 ## Task
-Evaluate the relevance of the paper below to this researcher's interests.
+Score the paper's importance to this specific researcher.
 Respond with ONLY a JSON object in this exact format
 (no markdown, no explanation):
 {{"score": <integer 1-10>, "reason": "<one sentence explanation>"}}
 
-Score 1 = completely irrelevant, 10 = directly on-topic.
-Be generous with score if even one material OR one technique matches well.
+Scoring guide:
+  10 — directly studies a listed specific material using a listed technique
+   9 — directly studies a listed specific material OR major instrumentation advance
+   7–8 — clearly relevant material topic OR technique development paper
+   5–6 — tangential connection to materials/techniques, or broad review
+   1–4 — largely unrelated topic
 
 ## Paper
 Title: {title}
@@ -179,10 +201,27 @@ def build_interest_block(items):
 
 def build_prompt(paper, config):
     interests = config.get("interests", {})
+    journals = config.get("journals", {})
+
+    impact_factor = journals.get(paper.source)
+    if impact_factor is not None:
+        impact_factor_str = str(impact_factor)
+    elif paper.source.startswith("arXiv"):
+        impact_factor_str = "N/A (arXiv preprint)"
+    else:
+        impact_factor_str = "unknown"
+
     return SCORE_PROMPT.format(
-        materials=build_interest_block(interests.get("materials", [])),
+        materials_specific=build_interest_block(
+            interests.get("materials_specific", [])
+        ),
+        materials_topics=build_interest_block(
+            interests.get("materials_topics", [])
+        ),
         techniques=build_interest_block(interests.get("techniques", [])),
         other=build_interest_block(interests.get("other", [])),
+        journal=paper.source,
+        impact_factor=impact_factor_str,
         title=paper.title,
         authors=paper.authors,
         abstract=paper.abstract or "(no abstract available)",
@@ -205,10 +244,10 @@ async def score_paper_async(
             raw = re.sub(r"^```[a-z]*\n?", "", raw)
             raw = re.sub(r"\n?```$", "", raw)
             data = json.loads(raw)
-            paper.score  = int(data["score"])
+            paper.score = int(data["score"])
             paper.reason = str(data.get("reason", ""))
         except Exception as e:
-            paper.score  = 0
+            paper.score = 0
             paper.reason = f"Scoring error: {e}"
 
     n = counter["done"] = counter.get("done", 0) + 1

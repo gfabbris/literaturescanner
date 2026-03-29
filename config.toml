@@ -12,17 +12,27 @@
 
 [interests]
 
-materials = [
-    "altermagnets and altermagnetism",
-    "antiferromagnets and antiferromagnetic materials",
-    "MnTe, RuO2, MnF2, CrSb and related altermagnetic candidates",
-    "5d transition metal oxides (iridates, osmates, ruthenates)",
-    "strongly correlated electron systems",
-    "magnetic thin films and heterostructures",
-    "multiferroics and magnetoelectric materials",
-    "topological magnetic materials",
+# Specific compounds — highest scoring priority
+materials_specific = [
+    "Cu2IrO3",
+    "Na2IrO3",
+    "MnTe",
+    "RuO2",
+    "MnF2",
+    "CrSb",
 ]
 
+# Broader material classes — high scoring priority, but below specific compounds
+materials_topics = [
+    "altermagnets and altermagnetism",
+    "honeycomb iridates and Kitaev materials",
+    "5d transition metal oxides (iridates, osmates, ruthenates)",
+    "strongly correlated electron systems",
+    "topological magnetic materials",
+    "magnetic materials with unconventional or hidden order",
+]
+
+# Techniques — prioritize instrumentation and method development over routine use
 techniques = [
     "X-ray magnetic circular dichroism (XMCD)",
     "X-ray magnetic linear dichroism (XMLD)",
@@ -30,19 +40,14 @@ techniques = [
     "X-ray absorption spectroscopy (XAS, NEXAFS, EXAFS)",
     "resonant inelastic X-ray scattering (RIXS)",
     "polarization-dependent X-ray techniques",
+    "X-ray emission spectroscopy",
     "synchrotron X-ray diffraction",
-    "X-ray photoemission spectroscopy (XPS, ARPES)",
-    "neutron scattering and diffraction",
-    "scanning transmission X-ray microscopy (STXM)",
 ]
 
 other = [
     "synchrotron beamline instrumentation and detectors",
     "phase plates and X-ray polarimetry",
     "high-pressure X-ray techniques",
-    "spin-orbit coupling and magnetic anisotropy",
-    "exchange interactions and spin ordering",
-    "time-resolved X-ray techniques",
     "EPICS and synchrotron control systems",
 ]
 
@@ -68,13 +73,37 @@ model = "claude-sonnet-4-5-20251001"
 
 [scoring]
 min_score     = 7
-lookback_days = 1
+lookback_days = 7
 
 # ------------------------------------------------------------
 # Output
 # Where HTML digest files are written.
 # Use forward slashes or double backslashes on Windows.
 # ------------------------------------------------------------
+
+# ------------------------------------------------------------
+# Journal impact factors (approximate)
+# Used to weight scoring — higher-IF journals get a modest boost
+# when relevance is otherwise similar. Keys must match [feeds] labels.
+# arXiv preprints are not listed here and treated separately.
+# ------------------------------------------------------------
+
+[journals]
+"Nature"                     = 50.5
+"Nature Materials"           = 47.6
+"Nature Physics"             = 21.4
+"Nature Communications"      = 16.6
+"Science"                    = 44.7
+"Science Advances"           = 13.6
+"Physical Review Letters"    = 8.6
+"Physical Review X"          = 15.6
+"PRX Quantum"                = 7.2
+"Physical Review B"          = 3.7
+"Physical Review Materials"  = 4.2
+"Physical Review Research"   = 4.5
+"npj Quantum Materials"      = 9.0
+"J. Synchrotron Radiation"   = 2.9
+"J. Applied Crystallography" = 6.0
 
 [output]
 directory = ".test/"

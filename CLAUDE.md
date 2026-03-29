@@ -38,11 +38,24 @@ The entire application lives in a single file: [literature_scanner.py](literatur
 ## Configuration
 
 All user-facing configuration is in `config.toml`:
-- `[interests]` — lists of materials, techniques, and topics used to build the Claude scoring prompt
+
+- `[interests]` — scoring interest profile with four keys:
+  - `materials_specific` — exact compounds (e.g. Cu2IrO3, MnTe); highest scoring priority (9–10 if directly studied)
+  - `materials_topics` — broader material classes (e.g. altermagnets, honeycomb iridates); high priority (7–9)
+  - `techniques` — X-ray techniques; scored for **instrumentation and method development**, not routine application to unrelated materials
+  - `other` — miscellaneous topics (beamline instrumentation, control systems, etc.)
+- `[journals]` — map of feed label → approximate impact factor; used to give a modest boost (+1) to high-IF journals (IF > 15) for borderline papers. Keys must match `[feeds]` labels exactly. arXiv feeds are detected by prefix and noted as preprints automatically.
 - `[feeds]` — label/URL pairs for RSS feeds (arXiv categories, APS, Nature, etc.)
 - `[scoring]` — `min_score` (1–10, default 7) and `lookback_days` (default 7)
 - `[api]` — Claude model name
 - `[output]` — directory for HTML digests
+
+### Scoring prompt logic (`build_prompt`)
+
+`build_prompt()` in `literature_scanner.py` constructs the Claude prompt from config. It:
+- Renders `materials_specific` and `materials_topics` as separate sections with explicit priority guidance
+- Passes `paper.source` and the matching impact factor from `[journals]` (or "N/A (arXiv preprint)" / "unknown") so Claude can factor in journal prestige
+- Instructs Claude to score technique matches only for papers advancing instrumentation or methodology, not routine usage
 
 ## Key Notes
 

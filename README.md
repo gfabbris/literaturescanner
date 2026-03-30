@@ -12,13 +12,11 @@ feed lists.
 | File | Purpose |
 |---|---|
 | `literature_scanner.py` | Main script |
-| `config.toml` | Your interests, feeds, thresholds, output path |
+| `config.toml` | Example config — copy to data directory and edit |
+| `env.txt` | Example credentials — copy to data directory and fill in |
 | `requirements.txt` | Python dependencies |
-| `run_scanner.bat` | Windows launcher (edit once, then use for Task Scheduler) |
-| `run_scanner.sh` | Linux/macOS launcher (edit once, then use for cron) |
-| `.env` | Your credentials — **create this yourself, never commit it** |
-| `.env.example` | Template for `.env` |
-| `digests/` | Auto-created; HTML digest files written here (or your custom path) |
+| `run_scanner.sh` | Linux/macOS launcher (edit once, use for cron) |
+| `run_scanner.bat` | Windows launcher (edit once, use for Task Scheduler) |
 
 ---
 
@@ -42,81 +40,139 @@ pip install -r requirements.txt
 
 ---
 
-## 3. Edit config.toml
+## 3. Set up the data directory
 
-- **`[interests]`** — Edit `materials`, `techniques`, and `other` lists to reflect
-  your research. These are semantic descriptions fed to Claude, not exact keywords.
-- **`[feeds]`** — Add or remove RSS feed URLs. Labels become section headers in the digest.
-- **`[output]`** — Set `directory` to where you want HTML files written.
-- **`[scoring]`** — Adjust `min_score` (1–10) and `lookback_days` as needed.
+The scanner reads its configuration and credentials from a user-level directory
+outside the repository, so credentials are never accidentally committed.
+
+| Platform | Data directory |
+|---|---|
+| Linux / macOS | `~/.local/share/literaturescanner/` |
+| Windows | `%APPDATA%\literaturescanner\` |
+
+Create the directory and copy the example files:
+
+**Linux/macOS:**
+```bash
+mkdir -p ~/.local/share/literaturescanner
+cp config.toml ~/.local/share/literaturescanner/
+cp env.txt     ~/.local/share/literaturescanner/
+```
+
+**Windows** (in PowerShell):
+```powershell
+New-Item -ItemType Directory -Force "$env:APPDATA\literaturescanner"
+Copy-Item config.toml "$env:APPDATA\literaturescanner\"
+Copy-Item env.txt     "$env:APPDATA\literaturescanner\"
+```
+
+The scanner looks in the data directory first; if no config is found there it
+falls back to the script directory (useful during development).
 
 ---
 
-## 4. Create a .env file
+## 4. Set your credentials
 
-Copy the example and fill in your credentials:
-
-```bash
-cp .env.example .env
-```
-
-Then edit `.env`:
+Edit the `env.txt` you copied to the data directory:
 
 ```
 ANTHROPIC_BASE_URL=https://your-work-server/api/
 ANTHROPIC_API_KEY=your-key-or-token
 ```
 
-The `.env` file is gitignored and will never be committed. If you are using the
-public Anthropic API without a custom endpoint, you can omit `ANTHROPIC_BASE_URL`.
+If you are using the public Anthropic API without a custom endpoint, omit
+`ANTHROPIC_BASE_URL`.
+
+Shell environment variables always take precedence over `env.txt`.
 
 ---
 
-## 5. Configure the launcher
+## 5. Edit config.toml
 
-**Windows** — open `run_scanner.bat` and set:
+Open the `config.toml` in your data directory and customize:
+
+### `[interests]`
+
+Four lists that define your scoring profile:
+
+- **`materials_specific`** — Exact compounds you study (e.g. `"Cu2IrO3"`, `"MnTe"`).
+  Papers directly involving these score highest (9–10).
+- **`materials_topics`** — Broader material classes (e.g. `"altermagnets"`,
+  `"honeycomb iridates"`). Papers on these themes score 7–9.
+- **`techniques`** — X-ray and synchrotron techniques. Scored for **instrumentation
+  and method development**, not routine use of a technique on an unrelated material.
+- **`other`** — Miscellaneous topics (beamline hardware, control systems, etc.).
+
+### `[journals]`
+
+Maps feed labels to approximate journal impact factors. High-IF journals (> 15)
+receive a modest relevance boost for borderline papers. Keys must match the labels
+in `[feeds]` exactly; arXiv feeds are detected automatically.
+
+### `[feeds]`
+
+Label/URL pairs for RSS feeds. Labels appear as section headers in the digest.
+arXiv category feeds update daily; journal feeds vary (see below).
+
+> **Feed depth note:** arXiv RSS feeds contain only the latest submission batch
+> (~1 day of papers). APS feeds carry ~100 entries; Nature-group feeds only ~8.
+> Run at least weekly — daily is better for arXiv coverage.
+
+### `[scoring]`
+
+- `min_score` — Minimum score (1–10) to include a paper. Default: 7.
+- `lookback_days` — Only score papers published within this many days.
+  Match this to how often you run the scanner.
+
+---
+
+## 6. Configure the launcher
+
+**Linux/macOS** — open `run_scanner.sh` and set `PYTHON` to your interpreter:
+```bash
+PYTHON=/path/to/miniconda3/envs/literaturescanner/bin/python
+```
+
+**Windows** — open `run_scanner.bat` and set `PYTHON` and `SCRIPT_DIR`:
 ```bat
 SET PYTHON=C:\Path\To\python.exe
 SET SCRIPT_DIR=C:\Path\To\literature_scanner
 ```
 
-**Linux/macOS** — open `run_scanner.sh` and set:
-```bash
-PYTHON=python3   # or full path to your interpreter
-```
-
 ---
 
-## 6. Test run
-
-**Windows:**
-```
-run_scanner.bat
-```
+## 7. Test run
 
 **Linux/macOS:**
 ```bash
 ./run_scanner.sh
 ```
 
-Check `scanner.log` in the same folder if anything goes wrong.
-A file like `digests/digest_2025-06-01.html` should appear when done.
+**Windows:**
+```
+run_scanner.bat
+```
+
+Check `scanner.log` if anything goes wrong.
+A file like `digests/digest_2026-03-30_v1.html` will appear when done.
+Re-running on the same day produces `_v2`, `_v3`, etc. — existing digests are
+never overwritten.
 
 ---
 
-## 7. Schedule
-
-**Windows Task Scheduler:**
-1. Open **Task Scheduler** → **Create Basic Task…**
-2. Trigger: *Weekly* (or *Daily*)
-3. Action: *Start a program* → browse to `run_scanner.bat`
-4. Start in: the folder containing the script
+## 8. Schedule
 
 **Linux/macOS cron** — run `crontab -e` and add:
 ```
 # Every Monday at 8am
 0 8 * * 1 /path/to/literaturescanner/run_scanner.sh
 ```
+
+**Windows Task Scheduler:**
+1. Open **Task Scheduler** → **Create Basic Task…**
+2. Trigger: *Weekly* (or *Daily*)
+3. Action: *Start a program* → browse to `run_scanner.bat`
+4. Start in: the folder containing the script
 
 ---
 
@@ -129,12 +185,19 @@ Each paper shows:
 - Truncated abstract
 - 💡 One-sentence reason from Claude explaining the score
 
+Papers are grouped by source feed and sorted by score within each group.
+
 ---
 
 ## Tuning tips
 
 **Too many papers?** Raise `min_score` to 8 in `config.toml`.
-**Missing relevant papers?** Add more specific terms to `[interests]`, or lower the threshold to 6.
+**Missing relevant papers?** Add specific compound names to `materials_specific`,
+or lower `min_score` to 6.
+**Technique papers drowning out materials work?** The scoring prompt already
+de-prioritizes routine technique application — but you can remove less-relevant
+entries from `techniques` entirely.
 **Irrelevant sources?** Comment out feeds with `#` in `config.toml`.
-**API costs:** Each paper = one Claude API call. With ~20 feeds you might get 200–400 papers
-per run. At current Claude Sonnet pricing this is well under $1 per run.
+**API costs:** Each paper = one Claude API call. With ~20 feeds you might score
+200–400 papers per run. At current Claude Sonnet pricing this is well under $1
+per run.

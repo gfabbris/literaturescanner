@@ -108,7 +108,7 @@ lookback_days = 1
 "J. Applied Crystallography" = 6.0
 
 [output]
-directory = "/Users/gfabbris/Desktop/LiteratureDigest/"
+directory = "LiteratureDigest/"
 
 # ------------------------------------------------------------
 # RSS Feeds

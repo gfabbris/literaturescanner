@@ -211,4 +211,5 @@ __marimo__/
 # Claude
 .claude
 
-.test
+# Temporary save location
+LiteratureDigest/

@@ -5,6 +5,7 @@ silently skipped. Scoring runs concurrently (up to MAX_CONCURRENT API calls).
 """
 
 import os
+import sys
 import json
 import hashlib
 import tomllib
@@ -38,6 +39,43 @@ class Paper:
     paper_id: str
     score: int = 0
     reason: str = ""
+
+
+# ---------------------------------------------------------------------------
+# Platform data directory and env loading
+# ---------------------------------------------------------------------------
+
+def get_data_dir():
+    """Return the user-data directory for this app.
+
+    - Linux / macOS : ~/.local/share/literaturescanner/
+    - Windows       : %APPDATA%\\literaturescanner\\
+    """
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    return base / "literaturescanner"
+
+
+def load_env_file(path):
+    """Load KEY=VALUE pairs from env.txt into os.environ.
+
+    Skips blank lines and comments (#). Never overrides variables that are
+    already set in the environment (shell exports take precedence).
+    """
+    if not path.exists():
+        return
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if "=" in line:
+                key, _, value = line.partition("=")
+                key = key.strip()
+                if key and key not in os.environ:
+                    os.environ[key] = value.strip()
 
 
 # ---------------------------------------------------------------------------
@@ -377,7 +415,17 @@ def render_html(papers_by_source, date_str, stats):
 
 async def async_main():
     base_dir = Path(__file__).parent
-    config_path = base_dir / "config.toml"
+    data_dir = get_data_dir()
+
+    # Load credentials: system data dir first, fall back to script dir
+    load_env_file(data_dir / "env.txt")
+    load_env_file(base_dir / "env.txt")
+
+    # Load config: system data dir first, fall back to script dir
+    config_path = data_dir / "config.toml"
+    if not config_path.exists():
+        config_path = base_dir / "config.toml"
+    print(f"Config: {config_path}")
 
     config = load_config(config_path)
 
@@ -462,7 +510,13 @@ async def async_main():
     )
     html = render_html(papers_by_source, date_str, stats)
 
-    out_file = output_dir / f"digest_{datetime.now().strftime('%Y-%m-%d')}.html"
+    date_slug = datetime.now().strftime("%Y-%m-%d")
+    version = 1
+    while True:
+        out_file = output_dir / f"digest_{date_slug}_v{version}.html"
+        if not out_file.exists():
+            break
+        version += 1
     with open(out_file, "w", encoding="utf-8") as f:
         f.write(html)
 

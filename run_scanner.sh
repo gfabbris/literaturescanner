@@ -3,16 +3,19 @@
 #  Literature Scanner — Linux/macOS launcher
 #  Called by cron (or run manually).
 #
-#  Edit PYTHON below, then create a .env file in this directory
-#  (it is gitignored) with your credentials:
+#  Credentials and config are read from:
+#    ~/.local/share/literaturescanner/env.txt
+#    ~/.local/share/literaturescanner/config.toml
 #
-#    ANTHROPIC_BASE_URL=https://your-work-server/api/
-#    ANTHROPIC_API_KEY=your-key-here
+#  Copy env.txt and config.toml from this directory to that
+#  location and fill in your credentials before running.
+#
+#  Edit PYTHON below to point at your Python interpreter.
 # ============================================================
 
 # --- Path to your Python executable ---
 #  Use `which python3` to find yours, or point at a conda/venv interpreter:
-#    /home/yourname/miniconda3/envs/litscanner/bin/python
+#    /home/yourname/miniconda3/envs/literaturescanner/bin/python
 PYTHON=python3
 
 # ============================================================
@@ -20,14 +23,6 @@ PYTHON=python3
 # ============================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
-# Load credentials from .env if present
-if [ -f "$SCRIPT_DIR/.env" ]; then
-    set -a
-    # shellcheck source=/dev/null
-    source "$SCRIPT_DIR/.env"
-    set +a
-fi
 
 cd "$SCRIPT_DIR"
 "$PYTHON" literature_scanner.py >> "$SCRIPT_DIR/scanner.log" 2>&1

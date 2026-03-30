@@ -75,7 +75,7 @@ model = "claude-sonnet-4-5-20251001"
 
 [scoring]
 min_score     = 7
-lookback_days = 7
+lookback_days = 1
 
 # ------------------------------------------------------------
 # Output

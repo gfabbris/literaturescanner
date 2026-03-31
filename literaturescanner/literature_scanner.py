@@ -430,14 +430,17 @@ async def async_main():
     base_dir = Path(__file__).parent
     data_dir = get_data_dir()
 
-    # Load credentials: system data dir first, fall back to script dir
+    # Load credentials: system data dir → package dir → repo root
     load_env_file(data_dir / "env.txt")
     load_env_file(base_dir / "env.txt")
+    load_env_file(base_dir.parent / "env.txt")
 
-    # Load config: system data dir first, fall back to script dir
+    # Load config: system data dir → package dir → repo root
     config_path = data_dir / "config.toml"
     if not config_path.exists():
         config_path = base_dir / "config.toml"
+    if not config_path.exists():
+        config_path = base_dir.parent / "config.toml"
     print(f"Config: {config_path}")
 
     config = load_config(config_path)
@@ -450,7 +453,9 @@ async def async_main():
     model = api_cfg.get("model", "claude-sonnet-4-5-20251001")
 
     output_cfg = config.get("output", {})
-    output_dir = Path(output_cfg.get("directory", str(base_dir / "digests")))
+    output_dir = Path(output_cfg.get("directory", "digests"))
+    if not output_dir.is_absolute():
+        output_dir = base_dir.parent / output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # Cutoff datetime — papers older than this are ignored

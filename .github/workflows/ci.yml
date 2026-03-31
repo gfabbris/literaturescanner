@@ -24,10 +24,10 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Check formatting (black)
-        run: black --check literature_scanner.py tests/
+        run: black --check literaturescanner/ tests/
 
       - name: Lint (flake8)
-        run: flake8 literature_scanner.py tests/
+        run: flake8 literaturescanner/ tests/
 
       - name: Run tests
         run: pytest tests/ -v

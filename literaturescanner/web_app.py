@@ -54,10 +54,15 @@ def get_data_dir():
 
 
 def find_config_path():
-    system = get_data_dir() / "config.toml"
-    if system.exists():
-        return system
-    return BASE_DIR / "config.toml"
+    candidates = [
+        get_data_dir() / "config.toml",
+        BASE_DIR / "config.toml",
+        BASE_DIR.parent / "config.toml",
+    ]
+    for p in candidates:
+        if p.exists():
+            return p
+    return candidates[1]
 
 
 def read_config():
@@ -106,7 +111,7 @@ def find_digest_dir():
     raw = doc.get("output", {}).get("directory", "digests")
     path = Path(raw)
     if not path.is_absolute():
-        path = BASE_DIR / path
+        path = BASE_DIR.parent / path
     return path
 
 

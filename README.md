@@ -11,12 +11,14 @@ feed lists.
 
 | File | Purpose |
 |---|---|
-| `literature_scanner.py` | Main script |
 | `config.toml` | Example config — copy to data directory and edit |
 | `env.txt` | Example credentials — copy to data directory and fill in |
 | `requirements.txt` | Python dependencies |
-| `run_scanner.sh` | Linux/macOS launcher (edit once, use for cron) |
-| `run_scanner.bat` | Windows launcher (edit once, use for Task Scheduler) |
+| `literaturescanner/literature_scanner.py` | Main scanner script |
+| `literaturescanner/web_app.py` | Web UI (Flask) |
+| `literaturescanner/run_scanner.sh` | Linux/macOS launcher (edit once, use for cron) |
+| `literaturescanner/run_scanner.bat` | Windows launcher (edit once, use for Task Scheduler) |
+| `literaturescanner/templates/` | HTML templates for the web UI |
 
 ---
 
@@ -128,15 +130,15 @@ arXiv category feeds update daily; journal feeds vary (see below).
 
 ## 6. Configure the launcher
 
-**Linux/macOS** — open `run_scanner.sh` and set `PYTHON` to your interpreter:
+**Linux/macOS** — open `literaturescanner/run_scanner.sh` and set `PYTHON`:
 ```bash
 PYTHON=/path/to/miniconda3/envs/literaturescanner/bin/python
 ```
 
-**Windows** — open `run_scanner.bat` and set `PYTHON` and `SCRIPT_DIR`:
+**Windows** — open `literaturescanner/run_scanner.bat` and set `PYTHON` and `SCRIPT_DIR`:
 ```bat
 SET PYTHON=C:\Path\To\python.exe
-SET SCRIPT_DIR=C:\Path\To\literature_scanner
+SET SCRIPT_DIR=C:\Path\To\repo\literaturescanner
 ```
 
 ---
@@ -145,18 +147,33 @@ SET SCRIPT_DIR=C:\Path\To\literature_scanner
 
 **Linux/macOS:**
 ```bash
-./run_scanner.sh
+./literaturescanner/run_scanner.sh
 ```
 
 **Windows:**
 ```
-run_scanner.bat
+literaturescanner\run_scanner.bat
 ```
 
-Check `scanner.log` if anything goes wrong.
-A file like `digests/digest_2026-03-30_v1.html` will appear when done.
+Check `literaturescanner/scanner.log` if anything goes wrong.
+A file like `LiteratureDigest/digest_2026-03-30_v1.html` will appear when done.
 Re-running on the same day produces `_v2`, `_v3`, etc. — existing digests are
 never overwritten.
+
+---
+
+## 7a. Web UI (optional)
+
+Instead of reading the HTML files directly, you can run the web UI:
+
+```bash
+python literaturescanner/web_app.py
+# then open http://localhost:5000
+```
+
+The web UI shows the last 7 days of digests in tabs and lets you edit
+all config settings in a form, with a **Run Scanner** button that triggers
+a new scan and streams the log output live.
 
 ---
 
@@ -165,14 +182,14 @@ never overwritten.
 **Linux/macOS cron** — run `crontab -e` and add:
 ```
 # Every Monday at 8am
-0 8 * * 1 /path/to/literaturescanner/run_scanner.sh
+0 8 * * 1 /path/to/repo/literaturescanner/run_scanner.sh
 ```
 
 **Windows Task Scheduler:**
 1. Open **Task Scheduler** → **Create Basic Task…**
 2. Trigger: *Weekly* (or *Daily*)
-3. Action: *Start a program* → browse to `run_scanner.bat`
-4. Start in: the folder containing the script
+3. Action: *Start a program* → browse to `literaturescanner\run_scanner.bat`
+4. Start in: the `literaturescanner\` folder
 
 ---
 

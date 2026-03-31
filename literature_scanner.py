@@ -19,13 +19,13 @@ from dataclasses import dataclass
 import feedparser
 import anthropic
 
-
-MAX_CONCURRENT = 20   # simultaneous Claude API calls
+MAX_CONCURRENT = 20  # simultaneous Claude API calls
 
 
 # ---------------------------------------------------------------------------
 # Data structures
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class Paper:
@@ -33,7 +33,7 @@ class Paper:
     authors: str
     abstract: str
     url: str
-    published: str          # raw string from feed (for display)
+    published: str  # raw string from feed (for display)
     published_dt: datetime  # parsed, timezone-aware (for filtering)
     source: str
     paper_id: str
@@ -45,6 +45,7 @@ class Paper:
 # Platform data directory and env loading
 # ---------------------------------------------------------------------------
 
+
 def get_data_dir():
     """Return the user-data directory for this app.
 
@@ -52,9 +53,13 @@ def get_data_dir():
     - Windows       : %APPDATA%\\literaturescanner\\
     """
     if sys.platform == "win32":
-        base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+        base = Path(
+            os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")
+        )
     else:
-        base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+        base = Path(
+            os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")
+        )
     return base / "literaturescanner"
 
 
@@ -82,6 +87,7 @@ def load_env_file(path):
 # Config loading
 # ---------------------------------------------------------------------------
 
+
 def load_config(config_path):
     with open(config_path, "rb") as f:
         return tomllib.load(f)
@@ -90,6 +96,7 @@ def load_config(config_path):
 # ---------------------------------------------------------------------------
 # Date parsing
 # ---------------------------------------------------------------------------
+
 
 def parse_published(entry):
     """Try several feedparser date fields; return timezone-aware datetime."""
@@ -116,6 +123,7 @@ def parse_published(entry):
 # ---------------------------------------------------------------------------
 # RSS fetching
 # ---------------------------------------------------------------------------
+
 
 def paper_id(url):
     return hashlib.sha1(url.encode()).hexdigest()[:16]
@@ -156,16 +164,18 @@ def fetch_feed(label, url, cutoff):
                 "published", entry.get("updated", "unknown date")
             )
 
-        papers.append(Paper(
-            title=title,
-            authors=authors_raw,
-            abstract=abstract[:2000],
-            url=url_,
-            published=published_str,
-            published_dt=published_dt or datetime.now(timezone.utc),
-            source=label,
-            paper_id=paper_id(url_),
-        ))
+        papers.append(
+            Paper(
+                title=title,
+                authors=authors_raw,
+                abstract=abstract[:2000],
+                url=url_,
+                published=published_str,
+                published_dt=published_dt or datetime.now(timezone.utc),
+                source=label,
+                paper_id=paper_id(url_),
+            )
+        )
 
     return papers, len(feed.entries)
 
@@ -391,16 +401,18 @@ def render_html(papers_by_source, date_str, stats):
                 abstract_short = p.abstract[:500] + "…"
             else:
                 abstract_short = p.abstract
-            body_parts.append(PAPER_TEMPLATE.format(
-                url=p.url,
-                title=p.title or "(no title)",
-                score=p.score,
-                score_color=score_color(p.score),
-                authors=p.authors or "Unknown authors",
-                published=p.published,
-                abstract=abstract_short or "(no abstract)",
-                reason=p.reason,
-            ))
+            body_parts.append(
+                PAPER_TEMPLATE.format(
+                    url=p.url,
+                    title=p.title or "(no title)",
+                    score=p.score,
+                    score_color=score_color(p.score),
+                    authors=p.authors or "Unknown authors",
+                    published=p.published,
+                    abstract=abstract_short or "(no abstract)",
+                    reason=p.reason,
+                )
+            )
 
     return HTML_TEMPLATE.format(
         date=date_str,
@@ -412,6 +424,7 @@ def render_html(papers_by_source, date_str, stats):
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
+
 
 async def async_main():
     base_dir = Path(__file__).parent

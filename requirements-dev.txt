@@ -1,5 +1,7 @@
 anthropic>=0.40.0
 feedparser>=6.0.0
 flake8
+flake8-pyproject
 ruff
 pytest
+black

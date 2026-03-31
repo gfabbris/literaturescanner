@@ -10,7 +10,9 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 import tomlkit
@@ -219,17 +221,18 @@ def api_config_post():
     return jsonify({"status": "ok", "path": str(path)})
 
 
-@app.route("/api/run", methods=["POST"])
-def api_run():
+def _trigger_run(label: str = "manual") -> bool:
+    """Launch the scanner subprocess. Returns False if already running."""
     proc = _run_state.get("process")
     if proc is not None and proc.poll() is None:
-        return jsonify({"status": "already_running"}), 409
+        return False
 
     log_path = BASE_DIR / "scanner.log"
     with open(log_path, "a", encoding="utf-8") as f:
         f.write(
             f"\n{'=' * 60}\n"
-            f"Run started at {time.strftime('%Y-%m-%d %H:%M:%S')}\n"
+            f"Run started at {time.strftime('%Y-%m-%d %H:%M:%S')}"
+            f" ({label})\n"
             f"{'=' * 60}\n"
         )
 
@@ -243,7 +246,26 @@ def api_run():
     _run_state["process"] = process
     _run_state["log_file"] = log_file
     _run_state["start_time"] = time.time()
-    return jsonify({"status": "started", "pid": process.pid})
+    return True
+
+
+def _scheduler_loop(hour: int) -> None:
+    """Daemon thread: fire the scanner once per day at the given hour."""
+    last_run_date = None
+    while True:
+        now = datetime.now()
+        if now.hour == hour and last_run_date != now.date():
+            last_run_date = now.date()
+            _trigger_run("scheduled")
+        time.sleep(60)
+
+
+@app.route("/api/run", methods=["POST"])
+def api_run():
+    if not _trigger_run("manual"):
+        return jsonify({"status": "already_running"}), 409
+    proc = _run_state["process"]
+    return jsonify({"status": "started", "pid": proc.pid})
 
 
 @app.route("/api/run/status")
@@ -293,5 +315,25 @@ if __name__ == "__main__":
         "--port", type=int, default=5000, help="Port to listen on"
     )
     parser.add_argument("--host", default="127.0.0.1", help="Host to bind to")
+    parser.add_argument(
+        "--schedule-hour",
+        type=int,
+        default=2,
+        help="Hour (0-23, local time) to run the scanner daily (default: 2)",
+    )
+    parser.add_argument(
+        "--no-schedule",
+        action="store_true",
+        help="Disable the automatic daily run",
+    )
     args = parser.parse_args()
+
+    if not args.no_schedule:
+        t = threading.Thread(
+            target=_scheduler_loop,
+            args=(args.schedule_hour,),
+            daemon=True,
+        )
+        t.start()
+
     app.run(host=args.host, port=args.port, debug=True)

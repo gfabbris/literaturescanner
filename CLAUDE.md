@@ -82,3 +82,4 @@ All user-facing configuration is in `config.toml`:
 - **No HTML escaping**: Paper titles, authors, and abstracts are rendered as-is into HTML.
 - Windows scheduling uses `literaturescanner/run_scanner.bat` with Task Scheduler; Linux/Mac use `literaturescanner/run_scanner.sh` with cron.
 - **Web UI**: `literaturescanner/web_app.py` is a Flask app that serves digests in tabs and provides a settings form for editing config.toml. Run with `python literaturescanner/web_app.py`.
+- **Scheduled runs**: The web app spawns a daemon thread (`_scheduler_loop`) that fires `_trigger_run("scheduled")` once per day at the configured hour (default 2 AM local time). Pass `--schedule-hour N` to change the hour or `--no-schedule` to disable. Both manual (Run Scanner button → `api_run()`) and scheduled runs share `_trigger_run(label)`, which prevents concurrent runs and logs the trigger source.

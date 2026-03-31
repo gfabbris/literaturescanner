@@ -175,6 +175,17 @@ The web UI shows the last 7 days of digests in tabs and lets you edit
 all config settings in a form, with a **Run Scanner** button that triggers
 a new scan and streams the log output live.
 
+The web app also runs the scanner automatically once per day at **2 AM local
+time** — no separate cron job needed while the web UI is running. Options:
+
+```bash
+# Change the scheduled hour (e.g. 8 AM)
+python literaturescanner/web_app.py --schedule-hour 8
+
+# Disable the automatic run entirely
+python literaturescanner/web_app.py --no-schedule
+```
+
 ---
 
 ## 8. Schedule

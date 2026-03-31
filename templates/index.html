@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Literature Scanner</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f6f8fa;
+      color: #24292f;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ---- Header ---- */
+    #header {
+      background: #24292f;
+      color: white;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+      border-bottom: 1px solid #444c56;
+    }
+    #header-title { font-size: 1em; font-weight: 600; flex: 1; }
+
+    #run-btn {
+      background: #2da44e;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      padding: 6px 14px;
+      font-size: 0.88em;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #run-btn:hover:not(:disabled) { background: #1a7f37; }
+    #run-btn:disabled { background: #57606a; cursor: not-allowed; }
+
+    #run-status { font-size: 0.82em; color: #8b949e; min-width: 120px; }
+
+    /* ---- Tab bar ---- */
+    #tabbar {
+      background: white;
+      border-bottom: 2px solid #d0d7de;
+      display: flex;
+      padding: 0 12px;
+      overflow-x: auto;
+      flex-shrink: 0;
+      gap: 2px;
+    }
+    .tab {
+      background: none;
+      border: none;
+      border-bottom: 3px solid transparent;
+      margin-bottom: -2px;
+      padding: 10px 16px;
+      font-size: 0.88em;
+      color: #57606a;
+      cursor: pointer;
+      white-space: nowrap;
+      font-family: inherit;
+      transition: color 0.1s;
+    }
+    .tab:hover { color: #24292f; }
+    .tab.active { color: #24292f; font-weight: 600; border-bottom-color: #fd8c73; }
+
+    /* ---- Content ---- */
+    #content { flex: 1; overflow: hidden; position: relative; }
+
+    #digest-frame { width: 100%; height: 100%; border: none; display: none; }
+
+    #empty-msg {
+      display: none;
+      text-align: center;
+      padding: 80px 20px;
+      color: #57606a;
+    }
+    #empty-msg p { margin-top: 8px; font-size: 0.92em; }
+
+    /* ---- Settings panel ---- */
+    #settings-panel {
+      display: none;
+      height: 100%;
+      overflow-y: auto;
+      padding: 28px 24px;
+    }
+    .settings-body { max-width: 980px; margin: 0 auto; }
+
+    .section { margin-bottom: 36px; }
+    .section h2 {
+      font-size: 1em;
+      font-weight: 600;
+      color: #24292f;
+      margin-bottom: 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #d0d7de;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 680px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    label {
+      display: block;
+      font-size: 0.82em;
+      font-weight: 600;
+      color: #57606a;
+      margin-bottom: 5px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    textarea, input[type="text"], input[type="number"] {
+      width: 100%;
+      padding: 6px 10px;
+      font-size: 0.88em;
+      border: 1px solid #d0d7de;
+      border-radius: 6px;
+      background: white;
+      color: #24292f;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    }
+    textarea { resize: vertical; min-height: 130px; line-height: 1.6; }
+    textarea:focus, input:focus {
+      outline: none;
+      border-color: #0969da;
+      box-shadow: 0 0 0 3px rgba(9,105,218,0.15);
+    }
+
+    /* ---- KV tables (journals, feeds) ---- */
+    .kv-table { width: 100%; border-collapse: collapse; font-size: 0.88em; margin-bottom: 8px; }
+    .kv-table th {
+      text-align: left;
+      padding: 6px 8px;
+      font-size: 0.8em;
+      font-weight: 600;
+      color: #57606a;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      border-bottom: 1px solid #d0d7de;
+    }
+    .kv-table td { padding: 3px 4px; vertical-align: middle; }
+
+    .btn-remove {
+      background: none;
+      border: 1px solid #d0d7de;
+      border-radius: 4px;
+      color: #cf222e;
+      cursor: pointer;
+      padding: 3px 8px;
+      font-size: 0.82em;
+      white-space: nowrap;
+    }
+    .btn-remove:hover { background: #fff0f0; border-color: #cf222e; }
+
+    .btn-add {
+      background: none;
+      border: 1px solid #d0d7de;
+      border-radius: 6px;
+      color: #0969da;
+      cursor: pointer;
+      padding: 5px 12px;
+      font-size: 0.85em;
+      margin-top: 6px;
+      font-family: inherit;
+    }
+    .btn-add:hover { background: #f0f6ff; border-color: #0969da; }
+
+    /* ---- Inline scalar fields ---- */
+    .inline-fields { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-end; }
+    .field-group { display: flex; flex-direction: column; gap: 5px; }
+    .field-group input[type="number"] { width: 100px; }
+    .field-group .wide { width: 300px; }
+
+    /* ---- Save bar ---- */
+    .save-bar {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 14px;
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid #d0d7de;
+    }
+    #save-msg { font-size: 0.85em; }
+    #save-btn {
+      background: #0969da;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 20px;
+      font-size: 0.9em;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    #save-btn:hover { background: #0550ae; }
+    #save-btn:disabled { background: #57606a; cursor: not-allowed; }
+
+    /* ---- Run log ---- */
+    #run-log {
+      display: none;
+      background: #0d1117;
+      color: #c9d1d9;
+      font-family: "SFMono-Regular", Consolas, monospace;
+      font-size: 0.75em;
+      padding: 8px 14px;
+      border-top: 1px solid #30363d;
+      max-height: 110px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ======= Header ======= -->
+<div id="header">
+  <span id="header-title">&#128196; Literature Scanner</span>
+  <button id="run-btn" onclick="runScanner()">&#9654; Run Scanner</button>
+  <span id="run-status">idle</span>
+</div>
+
+<!-- ======= Tab bar ======= -->
+<div id="tabbar">
+  <!-- digest tabs injected here by JS -->
+  <button class="tab active" id="tab-settings" onclick="selectTab('settings')">&#9881; Settings</button>
+</div>
+
+<!-- ======= Content ======= -->
+<div id="content">
+  <iframe id="digest-frame" src="about:blank"></iframe>
+
+  <div id="empty-msg">
+    <p style="font-size:1.1em; color:#24292f;">No digests found.</p>
+    <p>Click <strong>&#9654; Run Scanner</strong> to generate one.</p>
+  </div>
+
+  <div id="settings-panel">
+    <div class="settings-body">
+
+      <!-- Interests -->
+      <div class="section">
+        <h2>Interests</h2>
+        <div class="grid-2">
+          <div>
+            <label for="mat-specific">Specific Materials — one per line (highest priority)</label>
+            <textarea id="mat-specific" placeholder="Cu2IrO3&#10;Na2IrO3&#10;MnTe"></textarea>
+          </div>
+          <div>
+            <label for="mat-topics">Material Topics — one per line (high priority)</label>
+            <textarea id="mat-topics" placeholder="altermagnets and altermagnetism&#10;honeycomb iridates"></textarea>
+          </div>
+          <div>
+            <label for="techniques">Techniques — one per line (instrumentation focus)</label>
+            <textarea id="techniques" placeholder="X-ray magnetic circular dichroism (XMCD)&#10;RIXS"></textarea>
+          </div>
+          <div>
+            <label for="other">Other Topics — one per line</label>
+            <textarea id="other" placeholder="synchrotron beamline instrumentation"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- Journals -->
+      <div class="section">
+        <h2>Journals &amp; Impact Factors</h2>
+        <table class="kv-table">
+          <thead>
+            <tr>
+              <th style="width:62%">Label (must match Feeds label exactly)</th>
+              <th style="width:18%">Impact Factor</th>
+              <th style="width:20%"></th>
+            </tr>
+          </thead>
+          <tbody id="journals-body"></tbody>
+        </table>
+        <button class="btn-add" onclick="addJournalRow()">+ Add journal</button>
+      </div>
+
+      <!-- Feeds -->
+      <div class="section">
+        <h2>RSS Feeds</h2>
+        <table class="kv-table">
+          <thead>
+            <tr>
+              <th style="width:28%">Label</th>
+              <th style="width:58%">RSS URL</th>
+              <th style="width:14%"></th>
+            </tr>
+          </thead>
+          <tbody id="feeds-body"></tbody>
+        </table>
+        <button class="btn-add" onclick="addFeedRow()">+ Add feed</button>
+      </div>
+
+      <!-- Scoring & config -->
+      <div class="section">
+        <h2>Scoring &amp; Output</h2>
+        <div class="inline-fields">
+          <div class="field-group">
+            <label for="min-score">Min score (1–10)</label>
+            <input type="number" id="min-score" min="1" max="10" step="1" value="7">
+          </div>
+          <div class="field-group">
+            <label for="lookback-days">Lookback days</label>
+            <input type="number" id="lookback-days" min="1" max="60" step="1" value="7">
+          </div>
+          <div class="field-group">
+            <label for="api-model">Claude model</label>
+            <input type="text" id="api-model" class="wide" placeholder="claude-sonnet-4-5-20251001">
+          </div>
+          <div class="field-group">
+            <label for="output-dir">Output directory</label>
+            <input type="text" id="output-dir" class="wide" placeholder="LiteratureDigest/">
+          </div>
+        </div>
+      </div>
+
+      <!-- Save -->
+      <div class="save-bar">
+        <span id="save-msg"></span>
+        <button id="save-btn" onclick="saveConfig()">&#128190; Save Settings</button>
+      </div>
+
+    </div><!-- /.settings-body -->
+  </div><!-- /#settings-panel -->
+</div><!-- /#content -->
+
+<div id="run-log"></div>
+
+<script>
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+const state = {
+  configLoaded: false,
+  polling: null,
+  activeTab: null,
+};
+
+// ---------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------
+async function init() {
+  await loadDigests();
+  checkRunStatus(); // resume polling if a run is already in progress
+}
+
+// ---------------------------------------------------------------------------
+// Digest tabs
+// ---------------------------------------------------------------------------
+async function loadDigests() {
+  let digests = [];
+  try {
+    const res = await fetch('/api/digests');
+    digests = await res.json();
+  } catch (_) { /* server not ready */ }
+
+  const bar = document.getElementById('tabbar');
+  const settingsTab = document.getElementById('tab-settings');
+  bar.querySelectorAll('.tab[data-date]').forEach(t => t.remove());
+
+  if (digests.length === 0) {
+    selectTab('settings');
+    return;
+  }
+
+  digests.forEach(d => {
+    const btn = document.createElement('button');
+    btn.className = 'tab';
+    btn.dataset.date = d.date;
+    btn.dataset.filename = d.filename;
+    btn.textContent = d.date + (d.version > 1 ? ` (v${d.version})` : '');
+    btn.onclick = () => selectTab(d.date, d.filename);
+    bar.insertBefore(btn, settingsTab);
+  });
+
+  // Select newest digest by default (only on first load)
+  if (!state.activeTab || state.activeTab === 'settings') {
+    const first = digests[0];
+    selectTab(first.date, first.filename);
+  }
+}
+
+function selectTab(id, filename) {
+  state.activeTab = id;
+
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  const activeBtn = id === 'settings'
+    ? document.getElementById('tab-settings')
+    : document.querySelector(`.tab[data-date="${id}"]`);
+  if (activeBtn) activeBtn.classList.add('active');
+
+  const frame    = document.getElementById('digest-frame');
+  const settings = document.getElementById('settings-panel');
+  const emptyMsg = document.getElementById('empty-msg');
+
+  if (id === 'settings') {
+    frame.style.display = 'none';
+    emptyMsg.style.display = 'none';
+    settings.style.display = 'block';
+    if (!state.configLoaded) loadConfig();
+  } else {
+    settings.style.display = 'none';
+    emptyMsg.style.display = 'none';
+    frame.style.display = 'block';
+    frame.src = `/digest/${filename}`;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Config — load
+// ---------------------------------------------------------------------------
+async function loadConfig() {
+  try {
+    const res = await fetch('/api/config');
+    const cfg = await res.json();
+
+    // Interests
+    document.getElementById('mat-specific').value =
+      cfg.interests.materials_specific.join('\n');
+    document.getElementById('mat-topics').value =
+      cfg.interests.materials_topics.join('\n');
+    document.getElementById('techniques').value =
+      cfg.interests.techniques.join('\n');
+    document.getElementById('other').value =
+      cfg.interests.other.join('\n');
+
+    // Journals
+    const jBody = document.getElementById('journals-body');
+    jBody.innerHTML = '';
+    for (const [label, value] of Object.entries(cfg.journals)) {
+      jBody.appendChild(buildJournalRow(label, value));
+    }
+
+    // Feeds
+    const fBody = document.getElementById('feeds-body');
+    fBody.innerHTML = '';
+    for (const [label, url] of Object.entries(cfg.feeds)) {
+      fBody.appendChild(buildFeedRow(label, url));
+    }
+
+    // Scalars
+    document.getElementById('min-score').value    = cfg.scoring.min_score;
+    document.getElementById('lookback-days').value = cfg.scoring.lookback_days;
+    document.getElementById('api-model').value    = cfg.api.model;
+    document.getElementById('output-dir').value   = cfg.output.directory;
+
+    state.configLoaded = true;
+  } catch (e) {
+    console.error('Failed to load config', e);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Config — table row builders
+// ---------------------------------------------------------------------------
+function buildJournalRow(label, value) {
+  const tr = document.createElement('tr');
+  tr.innerHTML =
+    `<td><input type="text" class="j-label" value="${esc(label)}"></td>` +
+    `<td><input type="number" class="j-value" step="0.1" min="0" ` +
+    `value="${parseFloat(value).toFixed(1)}" style="width:100px"></td>` +
+    `<td><button class="btn-remove" onclick="removeRow(this)">&#8722; Remove</button></td>`;
+  return tr;
+}
+
+function buildFeedRow(label, url) {
+  const tr = document.createElement('tr');
+  tr.innerHTML =
+    `<td><input type="text" class="f-label" value="${esc(label)}"></td>` +
+    `<td><input type="text" class="f-url" value="${esc(url)}"></td>` +
+    `<td><button class="btn-remove" onclick="removeRow(this)">&#8722; Remove</button></td>`;
+  return tr;
+}
+
+function addJournalRow() {
+  document.getElementById('journals-body').appendChild(buildJournalRow('', '0.0'));
+}
+
+function addFeedRow() {
+  document.getElementById('feeds-body').appendChild(buildFeedRow('', ''));
+}
+
+function removeRow(btn) {
+  btn.closest('tr').remove();
+}
+
+// ---------------------------------------------------------------------------
+// Config — save
+// ---------------------------------------------------------------------------
+function collectConfig() {
+  const lines = id =>
+    document.getElementById(id).value.split('\n').map(s => s.trim()).filter(Boolean);
+
+  const journals = {};
+  document.querySelectorAll('#journals-body tr').forEach(tr => {
+    const label = tr.querySelector('.j-label').value.trim();
+    const val   = parseFloat(tr.querySelector('.j-value').value);
+    if (label) journals[label] = isNaN(val) ? 0 : val;
+  });
+
+  const feeds = {};
+  document.querySelectorAll('#feeds-body tr').forEach(tr => {
+    const label = tr.querySelector('.f-label').value.trim();
+    const url   = tr.querySelector('.f-url').value.trim();
+    if (label && url) feeds[label] = url;
+  });
+
+  return {
+    interests: {
+      materials_specific: lines('mat-specific'),
+      materials_topics:   lines('mat-topics'),
+      techniques:         lines('techniques'),
+      other:              lines('other'),
+    },
+    journals,
+    feeds,
+    scoring: {
+      min_score:    parseInt(document.getElementById('min-score').value, 10),
+      lookback_days: parseInt(document.getElementById('lookback-days').value, 10),
+    },
+    api:    { model: document.getElementById('api-model').value.trim() },
+    output: { directory: document.getElementById('output-dir').value.trim() },
+  };
+}
+
+async function saveConfig() {
+  const btn = document.getElementById('save-btn');
+  const msg = document.getElementById('save-msg');
+  btn.disabled = true;
+  msg.textContent = 'Saving\u2026';
+  msg.style.color = '#57606a';
+
+  try {
+    const res = await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(collectConfig()),
+    });
+    const data = await res.json();
+    if (data.status === 'ok') {
+      msg.textContent = `\u2713 Saved to ${data.path}`;
+      msg.style.color = '#1a7f37';
+      state.configLoaded = false; // force reload next visit to Settings
+    } else {
+      throw new Error(JSON.stringify(data));
+    }
+  } catch (e) {
+    msg.textContent = `Error: ${e.message}`;
+    msg.style.color = '#cf222e';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Run scanner
+// ---------------------------------------------------------------------------
+async function runScanner() {
+  const btn = document.getElementById('run-btn');
+  btn.disabled = true;
+
+  try {
+    const res  = await fetch('/api/run', { method: 'POST' });
+    const data = await res.json();
+    if (data.status === 'started' || data.status === 'already_running') {
+      setRunStatus('running', 0, '');
+      startPolling();
+    } else {
+      btn.disabled = false;
+    }
+  } catch (e) {
+    setRunStatus('error', 0, `Failed: ${e.message}`);
+    btn.disabled = false;
+  }
+}
+
+function startPolling() {
+  if (state.polling) return;
+  state.polling = setInterval(checkRunStatus, 3000);
+}
+
+function stopPolling() {
+  if (state.polling) { clearInterval(state.polling); state.polling = null; }
+}
+
+async function checkRunStatus() {
+  try {
+    const res  = await fetch('/api/run/status');
+    const data = await res.json();
+
+    if (data.status === 'idle') return;
+
+    setRunStatus(data.status, data.elapsed || 0, data.log || '');
+
+    if (data.status !== 'running') {
+      stopPolling();
+      document.getElementById('run-btn').disabled = false;
+      if (data.status === 'done') await loadDigests();
+    }
+  } catch (_) { /* keep polling */ }
+}
+
+function setRunStatus(status, elapsed, log) {
+  const statusEl = document.getElementById('run-status');
+  const logEl    = document.getElementById('run-log');
+
+  const labels = { idle: 'idle', running: `running\u2026 ${elapsed}s`, done: '\u2713 done', error: '\u2717 error' };
+  statusEl.textContent = labels[status] || status;
+  statusEl.style.color = status === 'done' ? '#2da44e' : status === 'error' ? '#cf222e' : '#8b949e';
+
+  if (log && status === 'running') {
+    logEl.style.display = 'block';
+    logEl.textContent = log;
+    logEl.scrollTop = logEl.scrollHeight;
+  } else if (status !== 'running') {
+    logEl.style.display = 'none';
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+function esc(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// ---------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------
+init();
+</script>
+</body>
+</html>

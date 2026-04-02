@@ -547,6 +547,9 @@ async def async_main():
 
 
 def main():
+    # Windows consoles default to cp1252; paper titles contain Unicode.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     asyncio.run(async_main())
 
 

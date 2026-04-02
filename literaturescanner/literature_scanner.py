@@ -458,8 +458,12 @@ async def async_main():
         output_dir = base_dir.parent / output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Cutoff datetime — papers older than this are ignored
-    cutoff = datetime.now(timezone.utc) - timedelta(days=lookback_days)
+    # Cutoff datetime — papers older than this are ignored.
+    # Floor to midnight so journals that timestamp papers at 00:00 UTC
+    # on their publication date are included on the correct day.
+    cutoff = (
+        datetime.now(timezone.utc) - timedelta(days=lookback_days)
+    ).replace(hour=0, minute=0, second=0, microsecond=0)
     print(
         f"Lookback window: {lookback_days} days"
         f" (cutoff: {cutoff.strftime('%Y-%m-%d')})"

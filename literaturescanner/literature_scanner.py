@@ -542,8 +542,85 @@ async def async_main():
     with open(out_file, "w", encoding="utf-8") as f:
         f.write(html)
 
+    write_index(output_dir)
+
     print(f"\nDone. {len(included)} papers included.")
     print(f"Output: {out_file}")
+    print(f"Index:  {output_dir / 'index.html'}")
+
+
+INDEX_TEMPLATE = """\
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Literature Digest — Index</title>
+<style>
+  body {{
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    max-width: 600px; margin: 40px auto; padding: 0 20px;
+    background: #f6f8fa; color: #24292f;
+  }}
+  h1 {{ font-size: 1.4em; border-bottom: 2px solid #d0d7de;
+        padding-bottom: 8px; }}
+  ul {{ list-style: none; padding: 0; }}
+  li {{ margin: 10px 0; }}
+  a {{
+    display: block; padding: 10px 14px;
+    background: #fff; border: 1px solid #d0d7de; border-radius: 6px;
+    color: #0969da; text-decoration: none; font-weight: 500;
+  }}
+  a:hover {{ background: #f0f6ff; border-color: #0969da; }}
+  .meta {{ font-size: 0.85em; color: #57606a; font-weight: 400; }}
+</style>
+</head>
+<body>
+<h1>Literature Digest — Recent Issues</h1>
+<ul>
+{items}
+</ul>
+<p style="font-size:0.8em;color:#57606a">
+  Generated {generated}
+</p>
+</body>
+</html>
+"""
+
+
+def write_index(output_dir: Path, days: int = 10) -> None:
+    """Write index.html listing the latest digest for each of the last N days."""
+    import re as _re
+
+    pattern = _re.compile(r"^digest_(\d{4}-\d{2}-\d{2})_v(\d+)\.html$")
+    best: dict = {}
+    for f in output_dir.iterdir():
+        m = pattern.match(f.name)
+        if not m:
+            continue
+        date_str, ver = m.group(1), int(m.group(2))
+        if date_str not in best or ver > best[date_str][0]:
+            best[date_str] = (ver, f.name)
+
+    recent = sorted(best.items(), reverse=True)[:days]
+
+    items = []
+    for date_str, (ver, fname) in recent:
+        items.append(
+            f'  <li><a href="{fname}">'
+            f"{date_str}"
+            f' <span class="meta">v{ver}</span>'
+            f"</a></li>"
+        )
+
+    generated = datetime.now().strftime("%Y-%m-%d %H:%M")
+    index_html = INDEX_TEMPLATE.format(
+        items="\n".join(items),
+        generated=generated,
+    )
+    index_path = output_dir / "index.html"
+    with open(index_path, "w", encoding="utf-8") as f:
+        f.write(index_html)
 
 
 def main():

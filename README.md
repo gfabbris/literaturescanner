@@ -12,12 +12,12 @@ feed lists.
 | File | Purpose |
 |---|---|
 | `config.toml` | Example config — copy to data directory and edit |
-| `env.txt` | Example credentials — copy to data directory and fill in |
+| `env.txt.example` | Example credentials — copy to data directory, rename to `env.txt`, and fill in |
 | `requirements.txt` | Python dependencies |
 | `literaturescanner/literature_scanner.py` | Main scanner script |
-| `literaturescanner/web_app.py` | Web UI (Flask) |
-| `literaturescanner/run_scanner.sh` | Linux/macOS launcher (edit once, use for cron) |
-| `literaturescanner/run_scanner.bat` | Windows launcher (edit once, use for Task Scheduler) |
+| `literaturescanner/web_app.py` | Web UI (Flask) — recommended for regular use |
+| `literaturescanner/run_scanner.sh` | Linux/macOS launcher (for cron, if not using the web UI) |
+| `literaturescanner/run_scanner.bat` | Windows launcher (for Task Scheduler, if not using the web UI) |
 | `literaturescanner/templates/` | HTML templates for the web UI |
 
 ---
@@ -57,15 +57,15 @@ Create the directory and copy the example files:
 **Linux/macOS:**
 ```bash
 mkdir -p ~/.local/share/literaturescanner
-cp config.toml ~/.local/share/literaturescanner/
-cp env.txt     ~/.local/share/literaturescanner/
+cp config.toml      ~/.local/share/literaturescanner/
+cp env.txt.example  ~/.local/share/literaturescanner/env.txt
 ```
 
 **Windows** (in PowerShell):
 ```powershell
 New-Item -ItemType Directory -Force "$env:APPDATA\literaturescanner"
-Copy-Item config.toml "$env:APPDATA\literaturescanner\"
-Copy-Item env.txt     "$env:APPDATA\literaturescanner\"
+Copy-Item config.toml     "$env:APPDATA\literaturescanner\"
+Copy-Item env.txt.example "$env:APPDATA\literaturescanner\env.txt"
 ```
 
 The scanner looks in the data directory first; if no config is found there it
@@ -128,7 +128,72 @@ arXiv category feeds update daily; journal feeds vary (see below).
 
 ---
 
-## 6. Configure the launcher
+## 6. Run the scanner
+
+There are two ways to run the scanner. The **web UI** is recommended for regular
+use because it manages scheduling automatically and lets you trigger scans and
+edit configuration from a browser.
+
+---
+
+### Option A — Web UI (recommended)
+
+```bash
+python literaturescanner/web_app.py
+# then open http://localhost:5000
+```
+
+The web UI provides:
+
+- **Digest browser** — the last 7 days of digests shown in tabs, served directly in the browser.
+- **Run Scanner button** — triggers a scan immediately and streams log output live.
+- **Settings form** — edit all `config.toml` values without touching the file directly.
+- **Automatic daily runs** — the web app runs the scanner once per day at a
+  configurable time, so no separate cron job or Task Scheduler entry is needed
+  as long as the web UI is running.
+
+#### Static index for cloud access
+
+After every scan the scanner writes a static `index.html` into the digest output
+directory (alongside the daily digest files). This page lists the latest 10
+digests as plain HTML links, with no server required to view it.
+
+If your digest output directory is on a synced cloud drive (Box,OneDrive, etc.), you can open `index.html` directly in any browser on any
+device — even when the computer running the web UI is off or unreachable.
+
+#### Configuring the schedule
+
+By default the automatic run fires at **2 AM local time**. Change this with
+`--schedule-hour`:
+
+```bash
+# Run automatically at 8 AM instead
+python literaturescanner/web_app.py --schedule-hour 8
+
+# Run automatically at midnight
+python literaturescanner/web_app.py --schedule-hour 0
+
+# Disable automatic runs entirely (manual trigger only)
+python literaturescanner/web_app.py --no-schedule
+```
+
+The scheduler fires once per calendar day at the specified hour. If the web app
+was not running at that hour, the automatic run is skipped for that day — use
+the **Run Scanner** button to trigger a manual scan instead.
+
+#### Additional options
+
+```bash
+# Listen on a different port or host
+python literaturescanner/web_app.py --port 8080 --host 0.0.0.0
+```
+
+---
+
+### Option B — Command line (no web UI)
+
+If you prefer to run the scanner directly or integrate it with your own
+scheduler:
 
 **Linux/macOS** — open `literaturescanner/run_scanner.sh` and set `PYTHON`:
 ```bash
@@ -141,9 +206,7 @@ SET PYTHON=C:\Path\To\python.exe
 SET SCRIPT_DIR=C:\Path\To\repo\literaturescanner
 ```
 
----
-
-## 7. Test run
+Then run directly:
 
 **Linux/macOS:**
 ```bash
@@ -160,35 +223,10 @@ A file like `LiteratureDigest/digest_2026-03-30_v1.html` will appear when done.
 Re-running on the same day produces `_v2`, `_v3`, etc. — existing digests are
 never overwritten.
 
----
+#### Scheduling with cron or Task Scheduler
 
-## 7a. Web UI (optional)
-
-Instead of reading the HTML files directly, you can run the web UI:
-
-```bash
-python literaturescanner/web_app.py
-# then open http://localhost:5000
-```
-
-The web UI shows the last 7 days of digests in tabs and lets you edit
-all config settings in a form, with a **Run Scanner** button that triggers
-a new scan and streams the log output live.
-
-The web app also runs the scanner automatically once per day at **2 AM local
-time** — no separate cron job needed while the web UI is running. Options:
-
-```bash
-# Change the scheduled hour (e.g. 8 AM)
-python literaturescanner/web_app.py --schedule-hour 8
-
-# Disable the automatic run entirely
-python literaturescanner/web_app.py --no-schedule
-```
-
----
-
-## 8. Schedule
+Use this approach only if you are **not** running the web UI (which has
+scheduling built in).
 
 **Linux/macOS cron** — run `crontab -e` and add:
 ```

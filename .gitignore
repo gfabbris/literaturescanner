@@ -213,3 +213,6 @@ __marimo__/
 
 # Temporary save location
 LiteratureDigest/
+
+# Local credentials (use env.txt.example as template)
+env.txt

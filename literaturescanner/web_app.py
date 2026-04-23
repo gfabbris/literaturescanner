@@ -336,4 +336,4 @@ if __name__ == "__main__":
         )
         t.start()
 
-    app.run(host=args.host, port=args.port, debug=True)
+    app.run(host=args.host, port=args.port, debug=False)

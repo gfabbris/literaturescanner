@@ -4,6 +4,7 @@ HTML digest. Papers older than `lookback_days` (set in config.toml) are
 silently skipped. Scoring runs concurrently (up to MAX_CONCURRENT API calls).
 """
 
+import html
 import os
 import sys
 import json
@@ -404,14 +405,14 @@ def render_html(papers_by_source, date_str, stats):
                 abstract_short = p.abstract
             body_parts.append(
                 PAPER_TEMPLATE.format(
-                    url=p.url,
-                    title=p.title or "(no title)",
+                    url=html.escape(p.url),
+                    title=html.escape(p.title or "(no title)"),
                     score=p.score,
                     score_color=score_color(p.score),
-                    authors=p.authors or "Unknown authors",
-                    published=p.published,
-                    abstract=abstract_short or "(no abstract)",
-                    reason=p.reason,
+                    authors=html.escape(p.authors or "Unknown authors"),
+                    published=html.escape(p.published),
+                    abstract=html.escape(abstract_short or "(no abstract)"),
+                    reason=html.escape(p.reason),
                 )
             )
 

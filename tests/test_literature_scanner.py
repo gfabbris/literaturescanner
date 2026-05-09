@@ -4,10 +4,11 @@ Tests for literature_scanner.py.
 Covers pure-Python functions only — no network calls, no Claude API.
 """
 
+import json
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -339,3 +340,55 @@ def test_render_html_multiple_sources():
     assert "Physical Review Letters" in html
     assert "Paper p1" in html
     assert "Paper p2" in html
+
+
+# ---------------------------------------------------------------------------
+# load_seen / save_seen / prune_seen
+# ---------------------------------------------------------------------------
+
+
+def test_load_seen_missing_returns_empty(tmp_path):
+    assert ls.load_seen(tmp_path / "missing.json") == {}
+
+
+def test_load_seen_malformed_returns_empty(tmp_path):
+    p = tmp_path / "seen.json"
+    p.write_text("{not valid json", encoding="utf-8")
+    assert ls.load_seen(p) == {}
+
+
+def test_load_seen_non_dict_returns_empty(tmp_path):
+    p = tmp_path / "seen.json"
+    p.write_text('["a", "b"]', encoding="utf-8")
+    assert ls.load_seen(p) == {}
+
+
+def test_save_then_load_roundtrip(tmp_path):
+    p = tmp_path / "seen.json"
+    seen = {"abc123": "2026-05-08T12:00:00+00:00", "def456": "2026-05-08T12:00:01+00:00"}
+    ls.save_seen(p, seen)
+    assert ls.load_seen(p) == seen
+
+
+def test_save_seen_creates_parent_dir(tmp_path):
+    p = tmp_path / "nested" / "dir" / "seen.json"
+    ls.save_seen(p, {"x": "2026-05-08T00:00:00+00:00"})
+    assert p.exists()
+    assert json.loads(p.read_text()) == {"x": "2026-05-08T00:00:00+00:00"}
+
+
+def test_prune_seen_drops_old_entries():
+    now = datetime.now(timezone.utc)
+    fresh = (now - timedelta(days=10)).isoformat()
+    stale = (now - timedelta(days=120)).isoformat()
+    seen = {"keep": fresh, "drop": stale}
+    pruned = ls.prune_seen(seen, retention_days=90)
+    assert "keep" in pruned
+    assert "drop" not in pruned
+
+
+def test_prune_seen_keeps_all_when_under_retention():
+    now = datetime.now(timezone.utc)
+    seen = {f"id{i}": (now - timedelta(days=i)).isoformat() for i in range(5)}
+    pruned = ls.prune_seen(seen, retention_days=90)
+    assert pruned == seen

@@ -1,7 +1,9 @@
 """
 Literature Scanner - Fetches RSS feeds, scores papers with Claude, outputs
-HTML digest. Papers older than `lookback_days` (set in config.toml) are
-silently skipped. Scoring runs concurrently (up to MAX_CONCURRENT API calls).
+HTML digest. Papers already digested in a prior run are tracked in
+`seen.json` (in the output directory) and skipped on subsequent runs, so
+RSS publishing lag does not cause papers to be missed. Scoring runs
+concurrently (up to MAX_CONCURRENT API calls).
 """
 
 import html
@@ -130,20 +132,44 @@ def paper_id(url):
     return hashlib.sha1(url.encode()).hexdigest()[:16]
 
 
-def fetch_feed(label, url, cutoff):
-    """
-    Fetch feed and return (papers_within_window, total_entries_in_feed).
-    Papers published before `cutoff` are excluded.
-    """
+# Retention for the seen-set: paper_ids older than this are pruned on save.
+SEEN_RETENTION_DAYS = 90
+
+
+def load_seen(path):
+    """Read seen.json into {paper_id: ISO timestamp}. Missing/bad file -> {}."""
+    if not path.exists():
+        return {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return {str(k): str(v) for k, v in data.items()}
+    except Exception:
+        pass
+    return {}
+
+
+def prune_seen(seen, retention_days=SEEN_RETENTION_DAYS):
+    """Drop entries whose timestamp is older than `retention_days` days."""
+    cutoff = (
+        datetime.now(timezone.utc) - timedelta(days=retention_days)
+    ).isoformat()
+    return {k: v for k, v in seen.items() if v >= cutoff}
+
+
+def save_seen(path, seen):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(seen, f, indent=2, sort_keys=True)
+
+
+def fetch_feed(label, url):
+    """Fetch feed and return (papers, total_entries_in_feed)."""
     feed = feedparser.parse(url)
     papers = []
     for entry in feed.entries:
         published_dt = parse_published(entry)
-
-        # If we can parse a date, filter by it; if we can't, include the paper
-        # rather than silently drop it (some feeds have missing dates).
-        if published_dt is not None and published_dt < cutoff:
-            continue
 
         title = entry.get("title", "").strip().replace("\n", " ")
 
@@ -181,10 +207,10 @@ def fetch_feed(label, url, cutoff):
     return papers, len(feed.entries)
 
 
-async def fetch_feed_async(label, url, cutoff, executor):
+async def fetch_feed_async(label, url, executor):
     """Run the blocking fetch_feed in a thread pool."""
     loop = asyncio.get_running_loop()
-    return await loop.run_in_executor(executor, fetch_feed, label, url, cutoff)
+    return await loop.run_in_executor(executor, fetch_feed, label, url)
 
 
 # ---------------------------------------------------------------------------
@@ -449,7 +475,9 @@ async def async_main():
 
     scoring_cfg = config.get("scoring", {})
     min_score = scoring_cfg.get("min_score", 7)
-    lookback_days = scoring_cfg.get("lookback_days", 7)
+    # NOTE: lookback_days is no longer used. Cross-run dedup via seen.json
+    # makes a date-based cutoff unnecessary. The key is left in config so
+    # web_app.py / templates/index.html keep working; remove in a follow-up.
 
     api_cfg = config.get("api", {})
     model = api_cfg.get("model", "claude-sonnet-4-5-20251001")
@@ -460,16 +488,9 @@ async def async_main():
         output_dir = base_dir.parent / output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Cutoff datetime — papers older than this are ignored.
-    # Floor to midnight so journals that timestamp papers at 00:00 UTC
-    # on their publication date are included on the correct day.
-    cutoff = (
-        datetime.now(timezone.utc) - timedelta(days=lookback_days)
-    ).replace(hour=0, minute=0, second=0, microsecond=0)
-    print(
-        f"Lookback window: {lookback_days} days"
-        f" (cutoff: {cutoff.strftime('%Y-%m-%d')})"
-    )
+    seen_path = output_dir / "seen.json"
+    seen = load_seen(seen_path)
+    print(f"seen.json: {len(seen)} paper_ids (path: {seen_path})")
 
     api_key = os.environ.get("ANTHROPIC_API_KEY", "")
     base_url = os.environ.get("ANTHROPIC_BASE_URL", None)
@@ -479,7 +500,7 @@ async def async_main():
     print(f"Fetching {len(feeds)} feeds concurrently...")
 
     fetch_tasks = [
-        fetch_feed_async(label, url, cutoff, executor=None)
+        fetch_feed_async(label, url, executor=None)
         for label, url in feeds.items()
     ]
     results = await asyncio.gather(*fetch_tasks, return_exceptions=True)
@@ -491,7 +512,7 @@ async def async_main():
             print(f"  {label}: ERROR - {result}")
         else:
             papers, n_total = result
-            print(f"  {label}: {len(papers)}/{n_total} entries within window")
+            print(f"  {label}: {n_total} entries")
             all_papers.extend(papers)
             total_feed_entries += n_total
 
@@ -503,20 +524,26 @@ async def async_main():
             seen_ids.add(p.paper_id)
             unique_papers.append(p)
 
+    # --- Drop papers already digested in a prior run ---
+    new_papers = [p for p in unique_papers if p.paper_id not in seen]
+    already_seen_count = len(unique_papers) - len(new_papers)
+
     print(
-        f"\n{len(unique_papers)} unique papers in window."
-        f" Scoring with up to {MAX_CONCURRENT} concurrent requests..."
+        f"\n{len(unique_papers)} unique entries"
+        f" ({already_seen_count} already in seen.json,"
+        f" {len(new_papers)} new)."
+        f" Scoring up to {MAX_CONCURRENT} concurrently..."
     )
 
     # --- Score papers concurrently ---
     async with anthropic.AsyncAnthropic(
         api_key=api_key, base_url=base_url
     ) as async_client:
-        await score_all(async_client, unique_papers, config, model)
+        await score_all(async_client, new_papers, config, model)
 
     # --- Filter, group, sort ---
-    included = [p for p in unique_papers if p.score >= min_score]
-    skipped = len(unique_papers) - len(included)
+    included = [p for p in new_papers if p.score >= min_score]
+    skipped = len(new_papers) - len(included)
 
     papers_by_source = {}
     for p in included:
@@ -527,10 +554,12 @@ async def async_main():
     # --- Render HTML ---
     date_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     stats = (
-        f"Last <b>{lookback_days} days</b> &mdash; "
-        f"fetched <b>{len(unique_papers)}</b> unique papers"
-        f" across <b>{len(feeds)}</b> feeds &mdash; "
-        f"<b>{len(included)}</b> above threshold, <b>{skipped}</b> below."
+        f"Scanned <b>{total_feed_entries}</b> entries across"
+        f" <b>{len(feeds)}</b> feeds &mdash;"
+        f" <b>{already_seen_count}</b> already digested,"
+        f" <b>{len(new_papers)}</b> new &mdash;"
+        f" <b>{len(included)}</b> above threshold,"
+        f" <b>{skipped}</b> below."
     )
     html = render_html(papers_by_source, date_str, stats)
 
@@ -546,9 +575,17 @@ async def async_main():
 
     write_index(output_dir)
 
+    # Mark every entry observed this run as seen, then prune + persist.
+    now_iso = datetime.now(timezone.utc).isoformat()
+    for p in unique_papers:
+        seen.setdefault(p.paper_id, now_iso)
+    seen = prune_seen(seen)
+    save_seen(seen_path, seen)
+
     print(f"\nDone. {len(included)} papers included.")
-    print(f"Output: {out_file}")
-    print(f"Index:  {output_dir / 'index.html'}")
+    print(f"Output:   {out_file}")
+    print(f"Index:    {output_dir / 'index.html'}")
+    print(f"seen.json: {len(seen)} paper_ids tracked")
 
 
 INDEX_TEMPLATE = """\
